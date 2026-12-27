@@ -16,8 +16,9 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.use(express.json());
 
-// Health Check
-app.get('/', (req, res) => {
+// Vercel conserva el prefijo del servicio. En desarrollo también se usa /api.
+const backend = express.Router();
+backend.get('/', (req, res) => {
   res.send('API funcionando');
 });
 
@@ -31,13 +32,14 @@ const supplierRoutes = require('./routes/supplierRoutes');
 const settingsRoutes = require('./routes/settingsRoutes');
 const { protect } = require('./middleware/authMiddleware');
 
-app.use('/api/products', protect, productRoutes);
-app.use('/api/sales', protect, saleRoutes);
-app.use('/api/users', userRoutes); // Solo login es público, las demás se protegerán adentro si es necesario
-app.use('/api/cash', protect, cashRoutes);
-app.use('/api/clients', protect, clientRoutes);
-app.use('/api/suppliers', protect, supplierRoutes);
-app.use('/api/settings', protect, settingsRoutes);
+backend.use('/api/products', protect, productRoutes);
+backend.use('/api/sales', protect, saleRoutes);
+backend.use('/api/users', userRoutes);
+backend.use('/api/cash', protect, cashRoutes);
+backend.use('/api/clients', protect, clientRoutes);
+backend.use('/api/suppliers', protect, supplierRoutes);
+backend.use('/api/settings', protect, settingsRoutes);
+app.use(['/_/backend', '/'], backend);
 
 // Conexión a MongoDB
 mongoose.connect(process.env.MONGO_URI)
