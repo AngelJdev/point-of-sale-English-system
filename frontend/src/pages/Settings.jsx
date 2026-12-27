@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Settings as SettingsIcon, Save, HelpCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
@@ -37,7 +37,7 @@ const Settings = () => {
     },
     {
       title: '👥 ¿Cómo dar Crédito a Clientes?',
-      content: 'Primero, ve a "Clientes" y registra uno nuevo. Marca la casilla "Habilitar Crédito" e ingresa el límite máximo que le permitirás deber. Al cobrar en la sección de Ventas, selecciona al cliente en el menú desplegable y usa el botón "Crédito". Para registrar abonos, ve a "Clientes" y haz clic en "Abonar".'
+      content: 'En "Venta", agrega los productos al carrito y pulsa "Crédito". Selecciona al cliente y verifica el total antes de pulsar "Cobrar" o F4. Si el cliente aún no existe, regístralo en "Clientes". Para registrar un abono, busca al cliente en esa sección y pulsa "Abonar".'
     },
     {
       title: '🚚 ¿Cómo llevar el control de Proveedores?',
@@ -66,7 +66,7 @@ const Settings = () => {
             taxRate: data.taxRate || 0
           });
         }
-      } catch (error) {
+      } catch {
         toast.error('Error al cargar configuración');
       } finally {
         setIsLoading(false);

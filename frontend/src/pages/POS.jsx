@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import axios from '../config/axios';
 import Swal from 'sweetalert2';
 import toast from 'react-hot-toast';
@@ -26,10 +26,15 @@ const POS = () => {
 
   const [clients, setClients] = useState([]);
   const [selectedClient, setSelectedClient] = useState('');
+  const [clientStatus, setClientStatus] = useState('loading');
+  const checkoutButton = useRef(null);
   
   const { cart, addToCart, removeFromCart, updateQuantity, clearCart, subtotal, impuestos, total, priceType, setPriceType } = useCart();
   const { currentUser } = useAuth();
   const token = currentUser?.token;
+  const isCredit = payMethod === 'Crédito';
+  const needsClient = isCredit && !clients.some(client => client._id === selectedClient);
+  const canCheckout = cart.length > 0 && !isProcessing && !showSuccessModal && !needsClient;
 
   useEffect(() => {
     const fetchClients = async () => {
@@ -37,7 +42,9 @@ const POS = () => {
       try {
         const response = await axios.get('/clients');
         setClients(response.data);
+        setClientStatus('ready');
       } catch (error) {
+        setClientStatus('error');
         console.error("Error al cargar clientes:", error);
       }
     };
@@ -59,8 +66,10 @@ const POS = () => {
 
   // Búsqueda en tiempo real con debounce
   useEffect(() => {
-    setCurrentPage(1);
-    const timeoutId = setTimeout(() => fetchProducts(searchTerm, 1), 300);
+    const timeoutId = setTimeout(() => {
+      setCurrentPage(1);
+      fetchProducts(searchTerm, 1);
+    }, 300);
     return () => clearTimeout(timeoutId);
   }, [searchTerm]);
 
@@ -98,12 +107,10 @@ const POS = () => {
       }
       if (e.key === 'F4') {
         e.preventDefault();
-        // Si hay items en el carrito y no está procesando, dispara el cobro
-        if (cart.length > 0 && !isProcessing && !showSuccessModal) {
-          handleCheckout();
-        } else if (cart.length === 0) {
-          toast.error('El carrito está vacío');
-        }
+        if (e.repeat || Swal.isVisible()) return;
+        if (cart.length === 0) return toast.error('El carrito está vacío');
+        // Usar el mismo botón garantiza las validaciones y los datos del render actual.
+        checkoutButton.current?.click();
         return;
       }
 
@@ -125,7 +132,7 @@ const POS = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [cart, isProcessing, showSuccessModal]);
+  }, [cart.length, showSuccessModal]);
 
   const handlePageChange = (newPage) => {
     if (newPage >= 1 && newPage <= totalPages) {
@@ -136,7 +143,7 @@ const POS = () => {
 
   // Manejador del cobro
   const handleCheckout = async () => {
-    if (cart.length === 0) return;
+    if (!canCheckout) return;
     
     // Confirmación previa de SweetAlert2
     const confirmResult = await Swal.fire({
@@ -238,13 +245,6 @@ const POS = () => {
         allowOutsideClick: false
       });
       if (!termResult.isConfirmed) return;
-    } else if (payMethod === 'Crédito') {
-      if (!selectedClient) {
-        Swal.fire('Error', 'Debe seleccionar un cliente para vender a crédito', 'error');
-        return;
-      }
-      recibido = total;
-      cambioCalculado = 0;
     }
 
     setIsProcessing(true);
@@ -262,7 +262,7 @@ const POS = () => {
         impuestos,
         total,
         metodo_pago: payMethod,
-        ...(selectedClient && { cliente_id: selectedClient })
+        ...(isCredit && { cliente_id: selectedClient })
       };
 
       // Mandar la venta a Node.js
@@ -282,6 +282,7 @@ const POS = () => {
   // Botón "Nuevo Ticket" en el modal
   const handleNewTicket = () => {
     clearCart();
+    setPayMethod('Efectivo');
     setShowSuccessModal(false);
     setSearchTerm(''); // Limpia visualmente el buscador
     setSelectedClient(''); // Limpia el cliente
@@ -341,7 +342,10 @@ const POS = () => {
                   
                   <div className="cart-item-total-group">
                     <span className="cart-item-total">${((item[priceType] || item.precio_publico || 0) * item.quantity).toFixed(2)}</span>
-                    <button onClick={() => removeFromCart(item._id)} className="delete-btn" disabled={isProcessing}>
+                    <button onClick={() => {
+                      if (cart.length === 1) setSelectedClient('');
+                      removeFromCart(item._id);
+                    }} className="delete-btn" disabled={isProcessing}>
                       <Trash2 size={28} />
                     </button>
                   </div>
@@ -379,15 +383,23 @@ const POS = () => {
               </select>
             </div>
 
-            {payMethod === 'Crédito' && (
+            {isCredit && (
               <div className="client-selector-group" style={{ animation: 'fadeIn 0.3s ease' }}>
-                <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.85rem', color: '#ef4444', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Cliente para Crédito (Obligatorio):</label>
-                <select 
+                <label htmlFor="credit-client" style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.85rem', color: '#ef4444', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Cliente para Crédito (Obligatorio):</label>
+                <select
+                  id="credit-client"
+                  required
+                  disabled={isProcessing || clients.length === 0}
                   value={selectedClient} 
                   onChange={(e) => setSelectedClient(e.target.value)}
                   className="pos-custom-select client-credit-select"
                 >
-                  <option value="">-- Seleccionar Cliente --</option>
+                  <option value="">
+                    {clientStatus === 'loading' ? 'Cargando clientes…'
+                      : clientStatus === 'error' ? 'No se pudieron cargar los clientes'
+                      : clients.length === 0 ? 'Registra un cliente en Clientes'
+                      : 'Selecciona un cliente'}
+                  </option>
                   {clients.map(c => (
                     <option key={c._id} value={c._id}>{c.nombre}</option>
                   ))}
@@ -399,14 +411,14 @@ const POS = () => {
           <div className="payment-methods">
              <button 
                className={`pay-method-btn ${payMethod === 'Efectivo' ? 'active-pay' : ''}`}
-               onClick={() => setPayMethod('Efectivo')}
+               onClick={() => { setSelectedClient(''); setPayMethod('Efectivo'); }}
                disabled={cart.length === 0 || isProcessing}
              >
                 <Banknote size={24} /> Efectivo
              </button>
              <button 
                className={`pay-method-btn ${payMethod === 'Tarjeta' ? 'active-pay' : ''}`}
-               onClick={() => setPayMethod('Tarjeta')}
+               onClick={() => { setSelectedClient(''); setPayMethod('Tarjeta'); }}
                disabled={cart.length === 0 || isProcessing}
              >
                 <CreditCard size={24} /> Tarjeta
@@ -414,8 +426,7 @@ const POS = () => {
              <button 
                className={`pay-method-btn ${payMethod === 'Crédito' ? 'active-pay' : ''}`}
                onClick={() => setPayMethod('Crédito')}
-               disabled={cart.length === 0 || isProcessing || !selectedClient}
-               style={{ gridColumn: 'span 2' }}
+               disabled={cart.length === 0 || isProcessing}
              >
                 <Users size={24} /> Crédito
              </button>
@@ -423,7 +434,8 @@ const POS = () => {
 
           <button 
             className="checkout-btn" 
-            disabled={cart.length === 0 || isProcessing}
+            ref={checkoutButton}
+            disabled={!canCheckout}
             onClick={handleCheckout}
           >
             {isProcessing ? 'PROCESANDO...' : `COBRAR $${total.toFixed(2)}`}
