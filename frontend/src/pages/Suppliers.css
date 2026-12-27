@@ -4,20 +4,6 @@
   margin: 0 auto;
   color: var(--text-color);
   animation: fadeIn 0.3s ease-out;
-  height: 100%;
-  overflow-y: auto;
-}
-
-/* Ocultar barra de scroll para un look más limpio, pero permitiendo scroll */
-.suppliers-container::-webkit-scrollbar {
-  width: 8px;
-}
-.suppliers-container::-webkit-scrollbar-track {
-  background: transparent;
-}
-.suppliers-container::-webkit-scrollbar-thumb {
-  background-color: var(--border-color);
-  border-radius: 4px;
 }
 
 @keyframes fadeIn {

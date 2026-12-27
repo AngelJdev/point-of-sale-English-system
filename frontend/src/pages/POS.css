@@ -1,7 +1,7 @@
 .pos-layout {
   display: flex;
   gap: 2rem;
-  height: calc(100vh - 4rem); /* Altura total menos padding */
+  height: 100%;
 }
 
 /* --- Columna Izquierda: Carrito --- */
